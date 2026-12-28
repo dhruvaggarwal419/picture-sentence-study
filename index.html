@@ -67,6 +67,24 @@ ul{padding-left:1.15rem} li{margin:.3rem 0}
 .conf{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:9}
 .conf i{position:absolute;top:-14px;width:9px;height:14px;border-radius:2px;
   animation:fall linear forwards}
+.cert{background:#fffdf6;color:#23201a;border:2px solid #c9a227;border-radius:14px;
+  padding:26px 20px;text-align:center;position:relative;margin:14px 0;
+  box-shadow:0 2px 14px rgba(0,0,0,.09)}
+.cert:before{content:"";position:absolute;inset:7px;border:1px solid #e0c968;border-radius:9px;
+  pointer-events:none}
+.cert .kicker{letter-spacing:.17em;text-transform:uppercase;font-size:.68rem;color:#8a6d1f;
+  font-weight:700;margin:0 0 10px}
+.cert h2{font-size:1.22rem;margin:0 0 14px;color:#23201a;font-weight:700}
+.cert .who{font-size:1.72rem;line-height:1.25;margin:8px 16px 6px;padding-bottom:8px;
+  border-bottom:1.5px solid #d9c37e;font-family:Georgia,"Times New Roman",serif;font-style:italic}
+.cert .body{font-size:.95rem;line-height:1.65;margin:12px 6px;color:#3b3629}
+.cert .when{font-size:.82rem;color:#8a7f61;margin-top:14px}
+.cert .signwrap{margin-top:18px}
+.cert .signimg{height:52px;margin:0 auto 2px;display:block}
+.cert .signname{font-family:"Snell Roundhand","Brush Script MT",cursive;font-size:1.9rem;
+  line-height:1.1;color:#1f3a7a}
+.cert .signline{width:180px;border-top:1px solid #b9a97a;margin:4px auto 0}
+.cert .signrole{font-size:.78rem;color:#6e6344}
 @media (prefers-reduced-motion:reduce){
   .card.q,.cheer .tick{animation:none}
   .conf{display:none}
@@ -94,9 +112,58 @@ button.rev:hover{background:var(--bg)}
   // pick a contact themselves when they tap the WhatsApp button.
   var WHATSAPP = "";
 
+  // Swap this for an <img src="signature.png" class="signimg"> to use a
+  // scanned signature instead of the typeset one.
+  var SIGNATURE = '<div class="signname">Dhruv Aggarwal</div>';
+
   var IMG = "https://s3.us-east-1.amazonaws.com/images.cocodataset.org/val2017/";
   var CODE = { "True": "T", "False": "F", "Cannot tell": "C" };
   var app = document.getElementById("app");
+
+  /* --- sound. Built from oscillators so there are no files to load, and
+     created only on the first tap, which is the gesture browsers require. --- */
+  var ac = null, muted = false;
+  try { muted = localStorage.getItem("pas_mute") === "1"; } catch (e) {}
+  function actx() {
+    if (ac) return ac;
+    var C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return null;
+    try { ac = new C(); } catch (e) { ac = null; }
+    return ac;
+  }
+  function tone(freq, start, dur, vol, type) {
+    var c = actx(); if (!c || muted) return;
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = type || "sine";
+    o.frequency.setValueAtTime(freq, c.currentTime + start);
+    g.gain.setValueAtTime(0.0001, c.currentTime + start);
+    g.gain.exponentialRampToValueAtTime(vol, c.currentTime + start + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + start + dur);
+    o.connect(g); g.connect(c.destination);
+    o.start(c.currentTime + start); o.stop(c.currentTime + start + dur + 0.02);
+  }
+  function sTap()  { tone(520, 0, 0.09, 0.07, "triangle"); }
+  function sStep() { tone(660, 0, 0.11, 0.06, "sine"); tone(880, 0.05, 0.10, 0.04, "sine"); }
+  function sBack() { tone(300, 0, 0.09, 0.05, "sine"); }
+  function sDone() {
+    [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) {
+      tone(f, i * 0.13, 0.42, 0.09, "sine");
+    });
+    tone(1318.5, 0.55, 0.9, 0.05, "sine");
+  }
+  function muteBtn() {
+    return '<button class="link" id="mute">' + (muted ? "\uD83D\uDD07 sound off" : "\uD83D\uDD0A sound on") + '</button>';
+  }
+  function wireMute() {
+    var m = document.getElementById("mute");
+    if (!m) return;
+    m.onclick = function () {
+      muted = !muted;
+      try { localStorage.setItem("pas_mute", muted ? "1" : "0"); } catch (e) {}
+      if (!muted) sTap();
+      render();
+    };
+  }
 
   function pad12(n) { return ("000000000000" + n).slice(-12); }
   function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
@@ -182,6 +249,26 @@ button.rev:hover{background:var(--bg)}
     return out;
   }
 
+  function certHtml() {
+    var d = new Date();
+    var months = ["January","February","March","April","May","June","July",
+                  "August","September","October","November","December"];
+    return '<div class="cert" id="cert">' +
+      '<p class="kicker">Certificate of Thanks</p>' +
+      '<h2>Awarded to</h2>' +
+      '<div class="who">' + esc(who) + '</div>' +
+      '<p class="body">for taking part in a research study on how people read ' +
+      'pictures, and for answering every question with care.<br>' +
+      'This work is possible because of you.</p>' +
+      '<p class="when">' + d.getDate() + " " + months[d.getMonth()] + " " + d.getFullYear() + '</p>' +
+      '<div class="signwrap">' +
+        SIGNATURE +
+        '<div class="signline"></div>' +
+        '<p class="signrole"><strong>Dhruv Aggarwal</strong><br>Researcher</p>' +
+      '</div>' +
+    '</div>';
+  }
+
   function confetti() {
     var c = document.createElement("div");
     c.className = "conf";
@@ -221,18 +308,21 @@ button.rev:hover{background:var(--bg)}
       '</div>' +
       '<div class="row">' +
         (at > 0 ? '<button class="link" id="back">&larr; previous</button>' : '<span></span>') +
-        '<span class="muted">' + (answers[at] ? 'answered: ' + esc(answers[at]) : '') + '</span>' +
+        muteBtn() +
       '</div>';
 
     Array.prototype.forEach.call(app.querySelectorAll("[data-a]"), function (b) {
       b.onclick = function () {
         answers[at] = b.getAttribute("data-a");
-        at++; save(); preload(at + 1); render();
+        at++; save();
+        if (at >= qs.length) sDone(); else sStep();
+        preload(at + 1); render();
         window.scrollTo(0, 0);
       };
     });
     var bk = document.getElementById("back");
-    if (bk) bk.onclick = function () { at--; render(); window.scrollTo(0, 0); };
+    if (bk) bk.onclick = function () { sBack(); at--; render(); window.scrollTo(0, 0); };
+    wireMute();
     preload(at + 1);
   }
 
@@ -290,6 +380,7 @@ button.rev:hover{background:var(--bg)}
         '<h1>All ' + qs.length + ' done, ' + esc(first) + '!</h1>' +
         '<p class="muted">Every single one answered. That is the whole task finished.</p>' +
       '</div>' +
+      certHtml() +
       '<div class="card">' +
         '<p class="bless">' +
           '<span class="om">\uD83D\uDE4F</span>' +
