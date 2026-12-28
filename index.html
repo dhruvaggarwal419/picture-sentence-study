@@ -50,6 +50,40 @@ input{font:inherit;padding:12px;border-radius:10px;border:1.5px solid var(--line
   background:var(--card);color:var(--fg);width:100%}
 ul{padding-left:1.15rem} li{margin:.3rem 0}
 .hide{display:none}
+.hud{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:linear-gradient(135deg,var(--accent),#7b4ddb);color:#fff;
+  border-radius:12px;padding:10px 14px;margin-bottom:10px;
+  box-shadow:0 3px 12px rgba(0,0,0,.16)}
+.hud .lvl{font-weight:800;font-size:.95rem;letter-spacing:.02em}
+.hud .xp{font-weight:800;font-size:1.05rem;font-variant-numeric:tabular-nums}
+.hud .xp small{font-weight:600;opacity:.85;font-size:.72rem;margin-left:2px}
+@keyframes floatup{0%{opacity:0;transform:translateY(6px) scale(.8)}
+  25%{opacity:1;transform:translateY(-2px) scale(1.12)}
+  100%{opacity:0;transform:translateY(-26px) scale(1)}}
+.pts{position:fixed;right:22px;top:66px;font-weight:900;font-size:1.5rem;
+  color:#f0a830;text-shadow:0 2px 6px rgba(0,0,0,.3);pointer-events:none;z-index:20;
+  animation:floatup .9s ease forwards}
+@keyframes toastin{0%{opacity:0;transform:translate(-50%,14px) scale(.9)}
+  15%{opacity:1;transform:translate(-50%,0) scale(1.04)}
+  85%{opacity:1;transform:translate(-50%,0) scale(1)}
+  100%{opacity:0;transform:translate(-50%,-10px) scale(1)}}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:30;
+  background:linear-gradient(135deg,#f0a830,#e0632f);color:#fff;font-weight:800;
+  padding:13px 22px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.26);
+  animation:toastin 2.1s ease forwards;pointer-events:none;text-align:center;
+  font-size:1rem;white-space:nowrap}
+.bar{height:9px}
+.bar>i{background:linear-gradient(90deg,var(--accent),#f0a830);
+  box-shadow:0 0 10px rgba(240,168,48,.55)}
+.btns button{transition:transform .08s ease,border-color .15s ease,box-shadow .15s ease}
+.btns button:active{transform:scale(.97)}
+.b-t,.b-f,.b-c{border-width:2px}
+.b-t:hover{border-color:var(--ok);box-shadow:0 0 0 3px rgba(15,123,79,.14)}
+.b-f:hover{border-color:var(--no);box-shadow:0 0 0 3px rgba(168,50,31,.14)}
+.b-c:hover{border-color:var(--maybe);box-shadow:0 0 0 3px rgba(107,83,0,.14)}
+footer{text-align:center;color:var(--muted);font-size:.8rem;margin-top:30px;
+  padding-top:14px;border-top:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){ .pts,.toast{animation-duration:.01s} }
 @keyframes slidein{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes pop{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
 @keyframes fall{to{transform:translateY(105vh) rotate(540deg);opacity:0}}
@@ -102,6 +136,7 @@ button.rev:hover{background:var(--bg)}
 </head>
 <body>
 <div class="wrap" id="app"><p class="muted">Loading…</p></div>
+<footer>Copyright &copy; Dhruv Aggarwal</footer>
 
 <script src="questions.js"></script>
 <script>
@@ -111,6 +146,12 @@ button.rev:hover{background:var(--bg)}
   // Where the finished code should be sent. Leave empty to let the person
   // pick a contact themselves when they tap the WhatsApp button.
   var WHATSAPP = "";
+
+  // Apps Script web app URL (ends in /exec). When set, answers are sent
+  // automatically on finish and nobody has to paste anything. The code is
+  // still shown as a fallback, because a page cannot be certain the send
+  // arrived -- the request is fire-and-forget by necessity here.
+  var COLLECT = "";
 
   // Swap this for an <img src="signature.png" class="signimg"> to use a
   // scanned signature instead of the typeset one.
@@ -145,6 +186,9 @@ button.rev:hover{background:var(--bg)}
   function sTap()  { tone(520, 0, 0.09, 0.07, "triangle"); }
   function sStep() { tone(660, 0, 0.11, 0.06, "sine"); tone(880, 0.05, 0.10, 0.04, "sine"); }
   function sBack() { tone(300, 0, 0.09, 0.05, "sine"); }
+  function sLevel() {
+    [659.25, 830.61, 987.77].forEach(function (f, i) { tone(f, i * 0.07, 0.2, 0.07, "triangle"); });
+  }
   function sDone() {
     [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) {
       tone(f, i * 0.13, 0.42, 0.09, "sine");
@@ -178,7 +222,7 @@ button.rev:hover{background:var(--bg)}
     return Q[b] ? b : null;
   }
 
-  var who = null, block = null, qs = [], answers = [], at = 0;
+  var who = null, block = null, qs = [], answers = [], at = 0, t0 = 0;
 
   function store() { return "pas_" + block; }
   function save() {
@@ -238,7 +282,35 @@ button.rev:hover{background:var(--bg)}
         'on this device, so you can close the page and come back.</p>' +
         '<div class="btns"><button class="primary" id="s">Start — ' + qs.length + ' questions</button></div>' +
       '</div>';
-    document.getElementById("s").onclick = function () { at = 0; render(); };
+    document.getElementById("s").onclick = function () { t0 = Date.now(); at = 0; render(); };
+  }
+
+  function answered() {
+    var n = 0;
+    for (var i = 0; i < qs.length; i++) if (answers[i]) n++;
+    return n;
+  }
+
+  function pts(txt) {
+    var e = document.createElement("div");
+    e.className = "pts"; e.textContent = txt;
+    document.body.appendChild(e);
+    setTimeout(function () { if (e.parentNode) e.parentNode.removeChild(e); }, 1000);
+  }
+
+  function toast(txt) {
+    var e = document.createElement("div");
+    e.className = "toast"; e.textContent = txt;
+    document.body.appendChild(e);
+    setTimeout(function () { if (e.parentNode) e.parentNode.removeChild(e); }, 2200);
+  }
+
+  function milestone(n) {
+    var q = qs.length;
+    if (n === Math.round(q * 0.25)) { toast("\u26A1 Quarter of the way!"); sLevel(); }
+    else if (n === Math.round(q * 0.5)) { toast("\uD83D\uDD25 Halfway there!"); sLevel(); }
+    else if (n === Math.round(q * 0.75)) { toast("\u2B50 Three quarters done!"); sLevel(); }
+    else if (n === q - 1) { toast("\uD83C\uDFAF One to go!"); sLevel(); }
   }
 
   function dots() {
@@ -293,8 +365,10 @@ button.rev:hover{background:var(--bg)}
     if (at >= qs.length) return review();
     var q = qs[at], url = IMG + pad12(q[0]) + ".jpg";
     app.innerHTML =
-      '<p class="muted">Question ' + (at + 1) + ' of ' + qs.length +
-        '  &middot;  ' + esc(who) + '</p>' +
+      '<div class="hud">' +
+        '<span class="lvl">Level ' + (at + 1) + ' / ' + qs.length + '</span>' +
+        '<span class="xp">' + (answered() * 10) + '<small>XP</small></span>' +
+      '</div>' +
       '<div class="bar"><i style="width:' + (at / qs.length * 100) + '%"></i></div>' +
       '<div class="dots">' + dots() + '</div>' +
       '<div class="card q">' +
@@ -315,7 +389,8 @@ button.rev:hover{background:var(--bg)}
       b.onclick = function () {
         answers[at] = b.getAttribute("data-a");
         at++; save();
-        if (at >= qs.length) sDone(); else sStep();
+        pts("+10");
+        if (at >= qs.length) { sDone(); } else { sStep(); milestone(answered()); }
         preload(at + 1); render();
         window.scrollTo(0, 0);
       };
@@ -371,7 +446,27 @@ button.rev:hover{background:var(--bg)}
       document.getElementById("g").onclick = render;
       return;
     }
-    var code = who + "|" + block + "|" + answers.map(function (a) { return CODE[a]; }).join("");
+    var letters = answers.map(function (a) { return CODE[a]; }).join("");
+    var code = who + "|" + block + "|" + letters;
+    var sentOk = false;
+    try { sentOk = localStorage.getItem("pas_sent_" + block) === "1"; } catch (e) {}
+    if (COLLECT && !sentOk) {
+      try {
+        fetch(COLLECT, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            name: who, block: block, answers: letters,
+            secs: t0 ? Math.round((Date.now() - t0) / 1000) : 0
+          })
+        }).then(function () {
+          try { localStorage.setItem("pas_sent_" + block, "1"); } catch (e) {}
+          var n = document.getElementById("note");
+          if (n) n.textContent = "Your answers have been sent. Nothing else to do.";
+        }, function () {});
+      } catch (e) {}
+    }
     var wa = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(code);
     var first = String(who).split(" ")[0];
     app.innerHTML =
@@ -392,14 +487,20 @@ button.rev:hover{background:var(--bg)}
         '<p class="sig">With gratitude,<br><strong>Dhruv Aggarwal</strong></p>' +
       '</div>' +
       '<div class="card">' +
-        '<p><strong>One last step \u2014 send this code to Dhruv.</strong></p>' +
+        (COLLECT
+          ? '<p><strong>Everything is saved.</strong> You do not need to send ' +
+            'anything \u2014 you can close this page.</p>' +
+            '<p class="muted">If you are ever asked for it, this is your ' +
+            'reference:</p>'
+          : '<p><strong>One last step \u2014 send this code to Dhruv.</strong></p>') +
         '<code id="code">' + esc(code) + '</code>' +
         '<div class="btns">' +
-          '<button class="primary" id="wa">Send on WhatsApp</button>' +
-          '<button id="cp">Copy the code instead</button>' +
+          '<button class="' + (COLLECT ? '' : 'primary ') + 'btn" id="wa">Send on WhatsApp</button>' +
+          '<button id="cp">Copy the code</button>' +
         '</div>' +
-        '<p class="muted" id="note">Nothing has been sent yet. Your answers ' +
-        'only count once this code reaches us.</p>' +
+        '<p class="muted" id="note">' +
+        (COLLECT ? 'Sending\u2026' : 'Nothing has been sent yet. Your answers only ' +
+                   'count once this code reaches us.') + '</p>' +
       '</div>' +
       '<div class="row"><button class="link" id="again">look at my answers again</button></div>';
     confetti();
