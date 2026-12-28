@@ -50,6 +50,27 @@ input{font:inherit;padding:12px;border-radius:10px;border:1.5px solid var(--line
   background:var(--card);color:var(--fg);width:100%}
 ul{padding-left:1.15rem} li{margin:.3rem 0}
 .hide{display:none}
+@keyframes slidein{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes pop{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+@keyframes fall{to{transform:translateY(105vh) rotate(540deg);opacity:0}}
+.card.q{animation:slidein .22s ease both}
+.dots{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 2px}
+.dots i{width:9px;height:9px;border-radius:99px;background:var(--line);transition:background .2s}
+.dots i.on{background:var(--accent)}
+.dots i.now{background:var(--fg);transform:scale(1.25)}
+.cheer{text-align:center;padding:10px 0 2px}
+.cheer .tick{font-size:3.2rem;line-height:1;animation:pop .45s ease both}
+.cheer h1{margin:.4rem 0 .2rem}
+.bless{text-align:center;font-size:1.02rem;line-height:1.7;margin:.2rem 0 .6rem}
+.bless .om{font-size:1.6rem;display:block;margin-bottom:.3rem}
+.sig{text-align:center;color:var(--muted);font-size:.93rem;margin-top:.5rem}
+.conf{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:9}
+.conf i{position:absolute;top:-14px;width:9px;height:14px;border-radius:2px;
+  animation:fall linear forwards}
+@media (prefers-reduced-motion:reduce){
+  .card.q,.cheer .tick{animation:none}
+  .conf{display:none}
+}
 .revlist{padding:4px}
 button.rev{display:flex;gap:10px;align-items:baseline;text-align:left;border:none;
   border-bottom:1px solid var(--line);border-radius:0;padding:11px 6px;font-weight:400}
@@ -153,6 +174,30 @@ button.rev:hover{background:var(--bg)}
     document.getElementById("s").onclick = function () { at = 0; render(); };
   }
 
+  function dots() {
+    var out = "";
+    for (var i = 0; i < qs.length; i++) {
+      out += '<i class="' + (i === at ? "now" : answers[i] ? "on" : "") + '"></i>';
+    }
+    return out;
+  }
+
+  function confetti() {
+    var c = document.createElement("div");
+    c.className = "conf";
+    var cols = ["#f4b942", "#2ea37a", "#4a7fd4", "#d4586a", "#9a6fd0", "#e08a3c"];
+    var h = "";
+    for (var i = 0; i < 70; i++) {
+      h += '<i style="left:' + (Math.random() * 100).toFixed(1) + '%;' +
+           'background:' + cols[i % cols.length] + ';' +
+           'animation-duration:' + (2.2 + Math.random() * 2).toFixed(2) + 's;' +
+           'animation-delay:' + (Math.random() * 1.2).toFixed(2) + 's"></i>';
+    }
+    c.innerHTML = h;
+    document.body.appendChild(c);
+    setTimeout(function () { if (c.parentNode) c.parentNode.removeChild(c); }, 6000);
+  }
+
   function preload(i) {
     if (i < qs.length) { var im = new Image(); im.src = IMG + pad12(qs[i][0]) + ".jpg"; }
   }
@@ -164,7 +209,8 @@ button.rev:hover{background:var(--bg)}
       '<p class="muted">Question ' + (at + 1) + ' of ' + qs.length +
         '  &middot;  ' + esc(who) + '</p>' +
       '<div class="bar"><i style="width:' + (at / qs.length * 100) + '%"></i></div>' +
-      '<div class="card">' +
+      '<div class="dots">' + dots() + '</div>' +
+      '<div class="card q">' +
         '<img class="shot" alt="Picture ' + (at + 1) + '" src="' + url + '">' +
         '<p class="claim">' + esc(q[1]) + '</p>' +
         '<div class="btns">' +
@@ -237,19 +283,35 @@ button.rev:hover{background:var(--bg)}
     }
     var code = who + "|" + block + "|" + answers.map(function (a) { return CODE[a]; }).join("");
     var wa = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(code);
+    var first = String(who).split(" ")[0];
     app.innerHTML =
-      '<h1>Finished — thank you</h1>' +
+      '<div class="cheer">' +
+        '<div class="tick">\uD83C\uDF89</div>' +
+        '<h1>All ' + qs.length + ' done, ' + esc(first) + '!</h1>' +
+        '<p class="muted">Every single one answered. That is the whole task finished.</p>' +
+      '</div>' +
       '<div class="card">' +
-        '<p><strong>Send this code back to the person who gave you the link.</strong></p>' +
+        '<p class="bless">' +
+          '<span class="om">\uD83D\uDE4F</span>' +
+          'Thank you for giving this your time and attention. Work like this ' +
+          'only happens because people are generous enough to sit down and ' +
+          'do it carefully, and you did.' +
+        '</p>' +
+        '<p class="bless"><em>May Lord Krishna bless you and keep you well.</em></p>' +
+        '<p class="sig">With gratitude,<br><strong>Dhruv Aggarwal</strong></p>' +
+      '</div>' +
+      '<div class="card">' +
+        '<p><strong>One last step \u2014 send this code back.</strong></p>' +
         '<code id="code">' + esc(code) + '</code>' +
         '<div class="btns">' +
-          '<button class="primary" id="cp">Copy the code</button>' +
-          '<button id="wa">Send on WhatsApp</button>' +
+          '<button class="primary" id="wa">Send on WhatsApp</button>' +
+          '<button id="cp">Copy the code instead</button>' +
         '</div>' +
-        '<p class="muted" id="note">Your answers are not sent anywhere automatically. ' +
-        'Nothing is recorded until you send this code.</p>' +
+        '<p class="muted" id="note">Nothing has been sent yet. Your answers ' +
+        'only count once this code reaches us.</p>' +
       '</div>' +
-      '<div class="row"><button class="link" id="again">back to my answers</button></div>';
+      '<div class="row"><button class="link" id="again">look at my answers again</button></div>';
+    confetti();
     document.getElementById("cp").onclick = function () {
       var t = document.getElementById("code").textContent;
       function done() { document.getElementById("note").textContent = "Copied. Now paste it in your reply."; }
