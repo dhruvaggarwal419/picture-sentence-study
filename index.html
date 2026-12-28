@@ -50,6 +50,14 @@ input{font:inherit;padding:12px;border-radius:10px;border:1.5px solid var(--line
   background:var(--card);color:var(--fg);width:100%}
 ul{padding-left:1.15rem} li{margin:.3rem 0}
 .hide{display:none}
+.revlist{padding:4px}
+button.rev{display:flex;gap:10px;align-items:baseline;text-align:left;border:none;
+  border-bottom:1px solid var(--line);border-radius:0;padding:11px 6px;font-weight:400}
+button.rev:last-child{border-bottom:none}
+button.rev:hover{background:var(--bg)}
+.rev .n{color:var(--muted);font-size:.85rem;min-width:1.6em;flex:0 0 auto}
+.rev .q{flex:1 1 auto;font-size:.95rem}
+.rev span:last-child{font-weight:700;font-size:.9rem;flex:0 0 auto;white-space:nowrap}
 .err{color:var(--no);font-weight:600}
 </style>
 </head>
@@ -82,11 +90,14 @@ ul{padding-left:1.15rem} li{margin:.3rem 0}
     return Q[b] ? b : null;
   }
 
-  var id = null, block = null, qs = [], answers = [], at = 0;
+  var who = null, block = null, qs = [], answers = [], at = 0;
 
-  function store() { return "pas_" + id; }
+  function store() { return "pas_" + block; }
   function save() {
-    try { localStorage.setItem(store(), JSON.stringify({ a: answers, at: at })); } catch (e) {}
+    try {
+      localStorage.setItem(store(), JSON.stringify({ a: answers, at: at }));
+      localStorage.setItem("pas_name_" + block, who);
+    } catch (e) {}
   }
   function load() {
     try {
@@ -97,25 +108,25 @@ ul{padding-left:1.15rem} li{margin:.3rem 0}
 
   /* ---------- screens ---------- */
 
-  function askId(msg) {
+  function askName(msg) {
     app.innerHTML =
       '<h1>Picture and Sentence</h1>' +
-      '<p class="muted">A short task for a university study. About 26 questions, 10 minutes.</p>' +
+      '<p class="muted">A short task for a university study. 26 questions, about 10 minutes.</p>' +
       '<div class="card">' +
-        '<p><label for="idin"><strong>Enter the ID you were given</strong></label></p>' +
-        '<input id="idin" placeholder="for example A07" autocomplete="off" ' +
-               'autocapitalize="characters" spellcheck="false">' +
+        '<p><label for="nm"><strong>Your name</strong></label></p>' +
+        '<input id="nm" placeholder="e.g. Priya Sharma" autocomplete="name" spellcheck="false">' +
         (msg ? '<p class="err">' + esc(msg) + '</p>' : '') +
         '<div class="btns"><button class="primary" id="go">Start</button></div>' +
-      '</div>' +
-      '<p class="muted">The ID decides which set of questions you get. If you do not ' +
-      'have one, ask the person who sent you the link.</p>';
-    var input = document.getElementById("idin");
+        '<p class="muted">Your name is only so your answers can be told apart ' +
+        'from someone else\'s. Nothing is sent anywhere until you press Send at ' +
+        'the end.</p>' +
+      '</div>';
+    var input = document.getElementById("nm");
     function go() {
-      var v = input.value.trim().toUpperCase();
-      var b = blockFor(v);
-      if (!b) { askId("That ID does not look right. It should be A followed by a number, like A07."); return; }
-      begin(v, b);
+      var v = input.value.trim().replace(/[|\n\r\t]+/g, " ").replace(/\s+/g, " ");
+      if (v.length < 2) { askName("Please type your name."); return; }
+      if (v.length > 40) v = v.slice(0, 40);
+      begin(v);
     }
     document.getElementById("go").onclick = go;
     input.onkeydown = function (e) { if (e.key === "Enter") go(); };
@@ -147,11 +158,11 @@ ul{padding-left:1.15rem} li{margin:.3rem 0}
   }
 
   function render() {
-    if (at >= qs.length) return finish();
+    if (at >= qs.length) return review();
     var q = qs[at], url = IMG + pad12(q[0]) + ".jpg";
     app.innerHTML =
       '<p class="muted">Question ' + (at + 1) + ' of ' + qs.length +
-        '  &middot;  ID ' + esc(id) + '</p>' +
+        '  &middot;  ' + esc(who) + '</p>' +
       '<div class="bar"><i style="width:' + (at / qs.length * 100) + '%"></i></div>' +
       '<div class="card">' +
         '<img class="shot" alt="Picture ' + (at + 1) + '" src="' + url + '">' +
@@ -179,6 +190,41 @@ ul{padding-left:1.15rem} li{margin:.3rem 0}
     preload(at + 1);
   }
 
+  function review() {
+    var rows = qs.map(function (q, i) {
+      var a = answers[i] || "—";
+      var cls = a === "True" ? "b-t" : a === "False" ? "b-f" : a === "Cannot tell" ? "b-c" : "err";
+      return '<button class="rev" data-i="' + i + '">' +
+               '<span class="n">' + (i + 1) + '</span>' +
+               '<span class="q">' + esc(q[1]) + '</span>' +
+               '<span class="' + cls + '">' + esc(a) + '</span>' +
+             '</button>';
+    }).join("");
+    var missing = answers.filter(function (a) { return !a; }).length +
+                  (qs.length - answers.length);
+    app.innerHTML =
+      '<h1>Check your answers</h1>' +
+      '<p class="muted">' + esc(who) + '  &middot;  tap any line to change it</p>' +
+      '<div class="card revlist">' + rows + '</div>' +
+      (missing > 0
+        ? '<p class="err">' + missing + ' question(s) still unanswered.</p>'
+        : '') +
+      '<div class="btns">' +
+        (missing > 0
+          ? '<button class="primary" id="fix">Go to the first unanswered one</button>'
+          : '<button class="primary" id="send">Everything looks right — get my code</button>') +
+      '</div>';
+    Array.prototype.forEach.call(app.querySelectorAll(".rev"), function (b) {
+      b.onclick = function () { at = +b.getAttribute("data-i"); render(); window.scrollTo(0, 0); };
+    });
+    var f = document.getElementById("fix");
+    if (f) f.onclick = function () {
+      for (var i = 0; i < qs.length; i++) if (!answers[i]) { at = i; render(); return; }
+    };
+    var sd = document.getElementById("send");
+    if (sd) sd.onclick = finish;
+  }
+
   function finish() {
     var missing = [];
     for (var i = 0; i < qs.length; i++) if (!answers[i]) missing.push(i + 1);
@@ -189,7 +235,7 @@ ul{padding-left:1.15rem} li{margin:.3rem 0}
       document.getElementById("g").onclick = render;
       return;
     }
-    var code = id + "|" + block + "|" + answers.map(function (a) { return CODE[a]; }).join("");
+    var code = who + "|" + block + "|" + answers.map(function (a) { return CODE[a]; }).join("");
     var wa = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(code);
     app.innerHTML =
       '<h1>Finished — thank you</h1>' +
@@ -203,7 +249,7 @@ ul{padding-left:1.15rem} li{margin:.3rem 0}
         '<p class="muted" id="note">Your answers are not sent anywhere automatically. ' +
         'Nothing is recorded until you send this code.</p>' +
       '</div>' +
-      '<div class="row"><button class="link" id="again">review my answers</button></div>';
+      '<div class="row"><button class="link" id="again">back to my answers</button></div>';
     document.getElementById("cp").onclick = function () {
       var t = document.getElementById("code").textContent;
       function done() { document.getElementById("note").textContent = "Copied. Now paste it in your reply."; }
@@ -217,21 +263,36 @@ ul{padding-left:1.15rem} li{margin:.3rem 0}
       }
     };
     document.getElementById("wa").onclick = function () { window.open(wa, "_blank", "noopener"); };
-    document.getElementById("again").onclick = function () { at = 0; render(); };
+    document.getElementById("again").onclick = review;
   }
 
-  function begin(v, b) {
-    id = v; block = b; qs = Q[b]; answers = []; at = 0;
+  function begin(nameIn) {
+    who = nameIn;
+    qs = Q[block];
+    answers = [];
+    at = 0;
     load();
-    if (at > 0 && at < qs.length) render(); else intro();
+    var done = 0;
+    for (var i = 0; i < qs.length; i++) if (answers[i]) done++;
+    if (done === qs.length) review();          // came back after finishing
+    else if (done > 0) render();               // resume part-way
+    else intro();
   }
 
   /* ---------- start ---------- */
   var p = new URLSearchParams(location.search);
-  var fromUrl = p.get("id");
-  var b0 = blockFor(fromUrl);
-  if (b0) begin(String(fromUrl).trim().toUpperCase(), b0);
-  else askId(fromUrl ? "That ID does not look right." : "");
+  block = blockFor(p.get("id"));
+  if (!block) {
+    app.innerHTML =
+      '<h1>Please use your own link</h1>' +
+      '<div class="card"><p>This page needs the link you were sent, which ends ' +
+      'in something like <code style="display:inline;padding:2px 6px">?id=A07</code>.</p>' +
+      '<p class="muted">Open that link again, or ask the person who sent it.</p></div>';
+  } else {
+    var saved = null;
+    try { saved = localStorage.getItem("pas_name_" + block); } catch (e) {}
+    if (saved) begin(saved); else askName("");
+  }
 })();
 </script>
 </body>
