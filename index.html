@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Picture and Sentence</title>
+<style>
+:root{
+  --bg:#ffffff; --fg:#14161a; --muted:#5b6370; --line:#dfe3e8;
+  --card:#ffffff; --accent:#1f5fd0; --accentfg:#ffffff;
+  --ok:#0f7b4f; --no:#a8321f; --maybe:#6b5300;
+}
+@media (prefers-color-scheme:dark){
+  :root{ --bg:#101216; --fg:#eef1f5; --muted:#9aa3af; --line:#2a2f37;
+         --card:#171a20; --accent:#5c9bff; --accentfg:#0b0d10;
+         --ok:#54c48d; --no:#ff8a72; --maybe:#e0bf4a; }
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);
+  font:16px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-text-size-adjust:100%}
+.wrap{max-width:620px;margin:0 auto;padding:16px 16px 48px}
+h1{font-size:1.35rem;line-height:1.25;margin:0 0 .5rem}
+h2{font-size:1.05rem;margin:1.4rem 0 .4rem}
+p{margin:.6rem 0}
+.muted{color:var(--muted);font-size:.92rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
+.bar{height:6px;background:var(--line);border-radius:99px;overflow:hidden;margin:10px 0 4px}
+.bar>i{display:block;height:100%;background:var(--accent);width:0;transition:width .25s ease}
+img.shot{width:100%;height:auto;max-height:52vh;object-fit:contain;border-radius:10px;
+  background:#000;display:block}
+.claim{font-size:1.18rem;font-weight:600;margin:14px 0 4px}
+.btns{display:grid;gap:10px;margin-top:14px}
+button{font:inherit;font-weight:600;padding:15px 16px;border-radius:11px;border:1.5px solid var(--line);
+  background:var(--card);color:var(--fg);cursor:pointer;width:100%;text-align:center;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:hover{border-color:var(--accent)}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:active{transform:translateY(1px)}
+.b-t{color:var(--ok)} .b-f{color:var(--no)} .b-c{color:var(--maybe)}
+.primary{background:var(--accent);color:var(--accentfg);border-color:var(--accent)}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:14px}
+.row button{width:auto;padding:10px 14px;font-weight:500}
+.link{background:none;border:none;color:var(--muted);text-decoration:underline;padding:6px 2px;width:auto}
+code{font:600 1.05rem/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;
+  display:block;background:var(--bg);border:1px solid var(--line);border-radius:10px;
+  padding:12px;margin:10px 0;word-break:break-all;user-select:all}
+input{font:inherit;padding:12px;border-radius:10px;border:1.5px solid var(--line);
+  background:var(--card);color:var(--fg);width:100%}
+ul{padding-left:1.15rem} li{margin:.3rem 0}
+.hide{display:none}
+.err{color:var(--no);font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="muted">Loading…</p></div>
+
+<script src="questions.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // Where the finished code should be sent. Leave empty to let the person
+  // pick a contact themselves when they tap the WhatsApp button.
+  var WHATSAPP = "";
+
+  var IMG = "https://s3.us-east-1.amazonaws.com/images.cocodataset.org/val2017/";
+  var CODE = { "True": "T", "False": "F", "Cannot tell": "C" };
+  var app = document.getElementById("app");
+
+  function pad12(n) { return ("000000000000" + n).slice(-12); }
+  function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+
+  // A01..A03 -> B00, A04..A06 -> B01, and so on.
+  function blockFor(id) {
+    var m = /^A(\d{1,2})$/i.exec(String(id || "").trim());
+    if (!m) return null;
+    var n = parseInt(m[1], 10);
+    if (!(n >= 1 && n <= 48)) return null;
+    var b = "B" + ("0" + Math.floor((n - 1) / 3)).slice(-2);
+    return Q[b] ? b : null;
+  }
+
+  var id = null, block = null, qs = [], answers = [], at = 0;
+
+  function store() { return "pas_" + id; }
+  function save() {
+    try { localStorage.setItem(store(), JSON.stringify({ a: answers, at: at })); } catch (e) {}
+  }
+  function load() {
+    try {
+      var r = JSON.parse(localStorage.getItem(store()) || "null");
+      if (r && Array.isArray(r.a)) { answers = r.a; at = Math.min(r.at | 0, qs.length); }
+    } catch (e) {}
+  }
+
+  /* ---------- screens ---------- */
+
+  function askId(msg) {
+    app.innerHTML =
+      '<h1>Picture and Sentence</h1>' +
+      '<p class="muted">A short task for a university study. About 26 questions, 10 minutes.</p>' +
+      '<div class="card">' +
+        '<p><label for="idin"><strong>Enter the ID you were given</strong></label></p>' +
+        '<input id="idin" placeholder="for example A07" autocomplete="off" ' +
+               'autocapitalize="characters" spellcheck="false">' +
+        (msg ? '<p class="err">' + esc(msg) + '</p>' : '') +
+        '<div class="btns"><button class="primary" id="go">Start</button></div>' +
+      '</div>' +
+      '<p class="muted">The ID decides which set of questions you get. If you do not ' +
+      'have one, ask the person who sent you the link.</p>';
+    var input = document.getElementById("idin");
+    function go() {
+      var v = input.value.trim().toUpperCase();
+      var b = blockFor(v);
+      if (!b) { askId("That ID does not look right. It should be A followed by a number, like A07."); return; }
+      begin(v, b);
+    }
+    document.getElementById("go").onclick = go;
+    input.onkeydown = function (e) { if (e.key === "Enter") go(); };
+    input.focus();
+  }
+
+  function intro() {
+    app.innerHTML =
+      '<h1>Before you start</h1>' +
+      '<div class="card">' +
+        '<p>You will see a picture and a sentence. Say whether the sentence is true ' +
+        'of <em>that picture</em>.</p>' +
+        '<ul>' +
+          '<li><strong>Judge only what you can see.</strong> Do not guess from what ' +
+          'usually appears alongside what.</li>' +
+          '<li><strong>"Cannot tell" is a real answer.</strong> Use it whenever the ' +
+          'picture does not settle the question. A forced guess makes the data worse.</li>' +
+          '<li>Please work on your own.</li>' +
+        '</ul>' +
+        '<p class="muted">There is no score and no time limit. Your answers are saved ' +
+        'on this device, so you can close the page and come back.</p>' +
+        '<div class="btns"><button class="primary" id="s">Start — ' + qs.length + ' questions</button></div>' +
+      '</div>';
+    document.getElementById("s").onclick = function () { at = 0; render(); };
+  }
+
+  function preload(i) {
+    if (i < qs.length) { var im = new Image(); im.src = IMG + pad12(qs[i][0]) + ".jpg"; }
+  }
+
+  function render() {
+    if (at >= qs.length) return finish();
+    var q = qs[at], url = IMG + pad12(q[0]) + ".jpg";
+    app.innerHTML =
+      '<p class="muted">Question ' + (at + 1) + ' of ' + qs.length +
+        '  &middot;  ID ' + esc(id) + '</p>' +
+      '<div class="bar"><i style="width:' + (at / qs.length * 100) + '%"></i></div>' +
+      '<div class="card">' +
+        '<img class="shot" alt="Picture ' + (at + 1) + '" src="' + url + '">' +
+        '<p class="claim">' + esc(q[1]) + '</p>' +
+        '<div class="btns">' +
+          '<button class="b-t" data-a="True">True</button>' +
+          '<button class="b-f" data-a="False">False</button>' +
+          '<button class="b-c" data-a="Cannot tell">Cannot tell</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="row">' +
+        (at > 0 ? '<button class="link" id="back">&larr; previous</button>' : '<span></span>') +
+        '<span class="muted">' + (answers[at] ? 'answered: ' + esc(answers[at]) : '') + '</span>' +
+      '</div>';
+
+    Array.prototype.forEach.call(app.querySelectorAll("[data-a]"), function (b) {
+      b.onclick = function () {
+        answers[at] = b.getAttribute("data-a");
+        at++; save(); preload(at + 1); render();
+        window.scrollTo(0, 0);
+      };
+    });
+    var bk = document.getElementById("back");
+    if (bk) bk.onclick = function () { at--; render(); window.scrollTo(0, 0); };
+    preload(at + 1);
+  }
+
+  function finish() {
+    var missing = [];
+    for (var i = 0; i < qs.length; i++) if (!answers[i]) missing.push(i + 1);
+    if (missing.length) {
+      at = missing[0] - 1;
+      app.innerHTML = '<div class="card"><p class="err">Question ' + missing[0] +
+        ' has no answer yet.</p><div class="btns"><button class="primary" id="g">Go to it</button></div></div>';
+      document.getElementById("g").onclick = render;
+      return;
+    }
+    var code = id + "|" + block + "|" + answers.map(function (a) { return CODE[a]; }).join("");
+    var wa = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(code);
+    app.innerHTML =
+      '<h1>Finished — thank you</h1>' +
+      '<div class="card">' +
+        '<p><strong>Send this code back to the person who gave you the link.</strong></p>' +
+        '<code id="code">' + esc(code) + '</code>' +
+        '<div class="btns">' +
+          '<button class="primary" id="cp">Copy the code</button>' +
+          '<button id="wa">Send on WhatsApp</button>' +
+        '</div>' +
+        '<p class="muted" id="note">Your answers are not sent anywhere automatically. ' +
+        'Nothing is recorded until you send this code.</p>' +
+      '</div>' +
+      '<div class="row"><button class="link" id="again">review my answers</button></div>';
+    document.getElementById("cp").onclick = function () {
+      var t = document.getElementById("code").textContent;
+      function done() { document.getElementById("note").textContent = "Copied. Now paste it in your reply."; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(t).then(done, select);
+      } else select();
+      function select() {
+        var r = document.createRange(); r.selectNodeContents(document.getElementById("code"));
+        var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+        document.getElementById("note").textContent = "Press and hold, then choose Copy.";
+      }
+    };
+    document.getElementById("wa").onclick = function () { window.open(wa, "_blank", "noopener"); };
+    document.getElementById("again").onclick = function () { at = 0; render(); };
+  }
+
+  function begin(v, b) {
+    id = v; block = b; qs = Q[b]; answers = []; at = 0;
+    load();
+    if (at > 0 && at < qs.length) render(); else intro();
+  }
+
+  /* ---------- start ---------- */
+  var p = new URLSearchParams(location.search);
+  var fromUrl = p.get("id");
+  var b0 = blockFor(fromUrl);
+  if (b0) begin(String(fromUrl).trim().toUpperCase(), b0);
+  else askId(fromUrl ? "That ID does not look right." : "");
+})();
+</script>
+</body>
+</html>
