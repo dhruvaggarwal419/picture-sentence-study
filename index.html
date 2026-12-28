@@ -101,24 +101,7 @@ footer{text-align:center;color:var(--muted);font-size:.8rem;margin-top:30px;
 .conf{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:9}
 .conf i{position:absolute;top:-14px;width:9px;height:14px;border-radius:2px;
   animation:fall linear forwards}
-.cert{background:#fffdf6;color:#23201a;border:2px solid #c9a227;border-radius:14px;
-  padding:26px 20px;text-align:center;position:relative;margin:14px 0;
-  box-shadow:0 2px 14px rgba(0,0,0,.09)}
-.cert:before{content:"";position:absolute;inset:7px;border:1px solid #e0c968;border-radius:9px;
-  pointer-events:none}
-.cert .kicker{letter-spacing:.17em;text-transform:uppercase;font-size:.68rem;color:#8a6d1f;
-  font-weight:700;margin:0 0 10px}
-.cert h2{font-size:1.22rem;margin:0 0 14px;color:#23201a;font-weight:700}
-.cert .who{font-size:1.72rem;line-height:1.25;margin:8px 16px 6px;padding-bottom:8px;
-  border-bottom:1.5px solid #d9c37e;font-family:Georgia,"Times New Roman",serif;font-style:italic}
-.cert .body{font-size:.95rem;line-height:1.65;margin:12px 6px;color:#3b3629}
-.cert .when{font-size:.82rem;color:#8a7f61;margin-top:14px}
-.cert .signwrap{margin-top:18px}
-.cert .signimg{height:52px;margin:0 auto 2px;display:block}
-.cert .signname{font-family:"Snell Roundhand","Brush Script MT",cursive;font-size:1.9rem;
-  line-height:1.1;color:#1f3a7a}
-.cert .signline{width:180px;border-top:1px solid #b9a97a;margin:4px auto 0}
-.cert .signrole{font-size:.78rem;color:#6e6344}
+
 @media (prefers-reduced-motion:reduce){
   .card.q,.cheer .tick{animation:none}
   .conf{display:none}
@@ -152,10 +135,6 @@ button.rev:hover{background:var(--bg)}
   // still shown as a fallback, because a page cannot be certain the send
   // arrived -- the request is fire-and-forget by necessity here.
   var COLLECT = "https://script.google.com/macros/s/AKfycbzC4SXktc5dtw_2KN8wj7f6McE_oylaD_Z-q9b3UJIeNzkswfnfnrafgGOfeHliXqn73w/exec";
-
-  // Swap this for an <img src="signature.png" class="signimg"> to use a
-  // scanned signature instead of the typeset one.
-  var SIGNATURE = '<div class="signname">Dhruv Aggarwal</div>';
 
   var IMG = "https://s3.us-east-1.amazonaws.com/images.cocodataset.org/val2017/";
   var CODE = { "True": "T", "False": "F", "Cannot tell": "C" };
@@ -321,26 +300,6 @@ button.rev:hover{background:var(--bg)}
     return out;
   }
 
-  function certHtml() {
-    var d = new Date();
-    var months = ["January","February","March","April","May","June","July",
-                  "August","September","October","November","December"];
-    return '<div class="cert" id="cert">' +
-      '<p class="kicker">Certificate of Thanks</p>' +
-      '<h2>Awarded to</h2>' +
-      '<div class="who">' + esc(who) + '</div>' +
-      '<p class="body">for taking part in a research study on how people read ' +
-      'pictures, and for answering every question with care.<br>' +
-      'This work is possible because of you.</p>' +
-      '<p class="when">' + d.getDate() + " " + months[d.getMonth()] + " " + d.getFullYear() + '</p>' +
-      '<div class="signwrap">' +
-        SIGNATURE +
-        '<div class="signline"></div>' +
-        '<p class="signrole"><strong>Dhruv Aggarwal</strong><br>Researcher</p>' +
-      '</div>' +
-    '</div>';
-  }
-
   function confetti() {
     var c = document.createElement("div");
     c.className = "conf";
@@ -475,7 +434,6 @@ button.rev:hover{background:var(--bg)}
         '<h1>All ' + qs.length + ' done, ' + esc(first) + '!</h1>' +
         '<p class="muted">Every single one answered. That is the whole task finished.</p>' +
       '</div>' +
-      certHtml() +
       '<div class="card">' +
         '<p class="bless">' +
           '<span class="om">\uD83D\uDE4F</span>' +
