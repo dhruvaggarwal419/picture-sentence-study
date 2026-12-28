@@ -301,7 +301,7 @@ button.rev:hover{background:var(--bg)}
         '<p class="sig">With gratitude,<br><strong>Dhruv Aggarwal</strong></p>' +
       '</div>' +
       '<div class="card">' +
-        '<p><strong>One last step \u2014 send this code back.</strong></p>' +
+        '<p><strong>One last step \u2014 send this code to Dhruv.</strong></p>' +
         '<code id="code">' + esc(code) + '</code>' +
         '<div class="btns">' +
           '<button class="primary" id="wa">Send on WhatsApp</button>' +
@@ -342,19 +342,30 @@ button.rev:hover{background:var(--bg)}
   }
 
   /* ---------- start ---------- */
+  // Normally everyone opens the same link and is given a set at random; the
+  // set is remembered on the device so coming back gives the same questions.
+  // A link ending in ?id=A07 forces a particular set, which is how a set that
+  // ends up short of people gets topped up.
   var p = new URLSearchParams(location.search);
-  block = blockFor(p.get("id"));
-  if (!block) {
-    app.innerHTML =
-      '<h1>Please use your own link</h1>' +
-      '<div class="card"><p>This page needs the link you were sent, which ends ' +
-      'in something like <code style="display:inline;padding:2px 6px">?id=A07</code>.</p>' +
-      '<p class="muted">Open that link again, or ask the person who sent it.</p></div>';
+  var forced = blockFor(p.get("id"));
+  var remembered = null;
+  try { remembered = localStorage.getItem("pas_block"); } catch (e) {}
+
+  if (forced) {
+    block = forced;
+  } else if (remembered && Q[remembered]) {
+    block = remembered;
   } else {
-    var saved = null;
-    try { saved = localStorage.getItem("pas_name_" + block); } catch (e) {}
-    if (saved) begin(saved); else askName("");
+    var names = [];
+    for (var bk in Q) names.push(bk);
+    names.sort();
+    block = names[Math.floor(Math.random() * names.length)];
   }
+  try { localStorage.setItem("pas_block", block); } catch (e) {}
+
+  var savedName = null;
+  try { savedName = localStorage.getItem("pas_name_" + block); } catch (e) {}
+  if (savedName) begin(savedName); else askName("");
 })();
 </script>
 </body>
